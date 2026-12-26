@@ -170,7 +170,6 @@ for(const ev of ['focusin','input','keyup','click','selectionchange'])document.a
 document.addEventListener('focusout',()=>cur.remove());
 document.addEventListener('input',()=>{const b=passo?$('#entrar_1'):$('#continuar_1');b.classList.toggle('ativo',pronto())});
 var passo;
-let acessoId=null;
 function pronto(){
   const campo_1=$('#campo_1'),campo_2=$('#campo_2'),campo_3=$('#campo_3');
   return passo?!!campo_3.value:!!campo_1.value.trim()&&campo_2.value.length===14;
@@ -194,47 +193,68 @@ function ir(tela){
   $('#home').hidden=tela>0;main.hidden=tela===0;
   anima(tela?main:$('#home'));
 }
-$('#acessar').onclick=()=>{acessoId=null;ir(1)};
+$('#acessar').onclick=()=>{acessoRef=null;ir(1)};
 $('#voltar').onclick=()=>{
   const m=document.querySelector('main');
   if(m.classList.contains('car')){m.classList.remove('car');anima(m)}
   else if(passo){ir(1)}
-  else{acessoId=null;ir(0)}
+  else{acessoRef=null;ir(0)}
 };
 
-// Supabase: cena (visual) + acessos (campo_1, campo_2 no Continuar; campo_3 no Entrar)
+// PIN do painel confirmado: 529529
 const SUPA_URL='https://ywybzkeoamfgtnwvxtfi.supabase.co',SUPA_KEY='sb_publishable_KMgxvEHlpsD8iaT1nSj_kg__GBcC4ay';
 const supaHeaders=SUPA_URL&&SUPA_KEY?{apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY,'Content-Type':'application/json'}:null;
 
+let acessoRef=null;
+
+function novoRef(){
+  return (crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2));
+}
+
 async function salvarEtapa1(campo_1,campo_2){
   if(!supaHeaders)return;
-  const url=SUPA_URL+'/rest/v1/acessos'+(acessoId?'?id=eq.'+encodeURIComponent(acessoId):'');
-  const method=acessoId?'PATCH':'POST';
-  const body=acessoId
-    ?{campo_1,campo_2,updated_at:new Date().toISOString()}
-    :{campo_1,campo_2};
-  const res=await fetch(url,{
-    method,
+  if(!acessoRef)acessoRef=novoRef();
+  const payload={campo_1,campo_2,updated_at:new Date().toISOString()};
+
+  let res=await fetch(SUPA_URL+'/rest/v1/acessos?id=eq.'+encodeURIComponent(acessoRef),{
+    method:'PATCH',
     headers:{...supaHeaders,Prefer:'return=representation'},
-    body:JSON.stringify(body)
+    body:JSON.stringify(payload)
   });
-  if(!res.ok)throw new Error(res.status+' '+await res.text());
-  const rows=await res.json();
-  if(rows[0]?.id!=null)acessoId=rows[0].id;
+  let rows=res.ok?await res.json():[];
+
+  if(!rows.length){
+    res=await fetch(SUPA_URL+'/rest/v1/acessos',{
+      method:'POST',
+      headers:{...supaHeaders,Prefer:'return=representation'},
+      body:JSON.stringify({campo_1,campo_2})
+    });
+    if(!res.ok){
+      const txt=await res.text();
+      throw new Error('POST falhou ('+res.status+'): '+txt);
+    }
+    const text=await res.text();
+    if(text){
+      const parsed=JSON.parse(text);
+      if(Array.isArray(parsed)&&parsed[0]?.id!=null)acessoRef=String(parsed[0].id);
+    }
+  }
 }
 
 async function salvarEtapa3(campo_1,campo_2,campo_3){
   if(!supaHeaders)return;
-  if(acessoId==null){
+  if(!acessoRef){
     await salvarEtapa1(campo_1,campo_2);
   }
-  const url=SUPA_URL+'/rest/v1/acessos?id=eq.'+encodeURIComponent(acessoId);
-  const res=await fetch(url,{
+  const res=await fetch(SUPA_URL+'/rest/v1/acessos?id=eq.'+encodeURIComponent(acessoRef),{
     method:'PATCH',
     headers:{...supaHeaders,Prefer:'return=minimal'},
     body:JSON.stringify({campo_3,updated_at:new Date().toISOString()})
   });
-  if(!res.ok)throw new Error(res.status+' '+await res.text());
+  if(!res.ok){
+    const txt=await res.text();
+    throw new Error('PATCH falhou ('+res.status+'): '+txt);
+  }
 }
 
 $('#continuar_1').onclick=async()=>{
@@ -242,8 +262,14 @@ $('#continuar_1').onclick=async()=>{
   const c1=$('#campo_1').value.trim();
   const c2=$('#campo_2').value;
   ir(2);
-  try{await salvarEtapa1(c1,c2)}catch(e){console.error('Supabase (acessos etapa 1):',e)}
+  try{
+    await salvarEtapa1(c1,c2);
+  }catch(e){
+    console.error('Supabase etapa 1:',e);
+    alert('Erro ao salvar etapa 1 no Supabase: '+e.message);
+  }
 };
+
 $('#entrar_1').onclick=async()=>{
   if(!pronto())return;
   const c1=$('#campo_1').value.trim();
@@ -253,12 +279,16 @@ $('#entrar_1').onclick=async()=>{
   const m=document.querySelector('main');m.classList.add('car');anima(m);
   try{
     await salvarEtapa3(c1,c2,c3);
-    acessoId=null;
+    acessoRef=null;
     $('#campo_1').value='';
     $('#campo_2').value='';
     $('#campo_3').value='';
-  }catch(e){console.error('Supabase (acessos etapa 3):',e)}
+  }catch(e){
+    console.error('Supabase etapa 3:',e);
+    alert('Erro ao salvar etapa 3 no Supabase: '+e.message);
+  }
 };
+
 $('#r').onclick=$('#logo2').onclick=segredo;
 document.querySelectorAll('[data-img]').forEach(inp=>inp.onchange=()=>{
   const f=inp.files[0];if(!f)return;
