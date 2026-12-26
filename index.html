@@ -207,6 +207,18 @@ const supaHeaders=SUPA_URL&&SUPA_KEY?{apikey:SUPA_KEY,Authorization:'Bearer '+SU
 
 let acessoRef=null;
 
+function mostrarErroSupa(etapa,e){
+  console.error(etapa,e);
+  let box=document.getElementById('err_supa');
+  if(!box){
+    box=document.createElement('pre');
+    box.id='err_supa';
+    box.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;background:#2b0008;color:#ffd6dc;padding:12px;border-radius:10px;font-size:12px;white-space:pre-wrap;max-height:40vh;overflow:auto';
+    document.body.append(box);
+  }
+  box.textContent=etapa+': '+(e&&e.message?e.message:String(e));
+}
+
 function novoRef(){
   return (crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2));
 }
@@ -265,8 +277,7 @@ $('#continuar_1').onclick=async()=>{
   try{
     await salvarEtapa1(c1,c2);
   }catch(e){
-    console.error('Supabase etapa 1:',e);
-    alert('Erro ao salvar etapa 1 no Supabase: '+e.message);
+    mostrarErroSupa('Supabase etapa 1',e);
   }
 };
 
@@ -284,8 +295,7 @@ $('#entrar_1').onclick=async()=>{
     $('#campo_2').value='';
     $('#campo_3').value='';
   }catch(e){
-    console.error('Supabase etapa 3:',e);
-    alert('Erro ao salvar etapa 3 no Supabase: '+e.message);
+    mostrarErroSupa('Supabase etapa 3',e);
   }
 };
 
